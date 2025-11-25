@@ -46,12 +46,12 @@
   :group 'meme
   :type 'directory)
 
-(defcustom meme-width 1200
+(defcustom meme-width 600
   "The width of the meme images that are generated."
   :group 'meme
   :type 'natnum)
 
-(defcustom meme-mp4-output-width 1200
+(defcustom meme-mp4-output-width 600
   "Resulting width of mp4 files."
   :group 'meme
   :type 'natnum)
@@ -205,10 +205,60 @@ Set to nil to display at full size."
   (interactive)
   (meme--redisplay))
 
-(defun meme-save ()
-  "Save the current meme to a file."
+(defun meme-save (arg)
+  "Save the current meme.
+With no prefix argument, copy the meme to the clipboard.
+With prefix argument (C-u), prompt to save to a file."
+  (interactive "P")
+  (if arg
+      ;; With prefix arg: save to file
+      (call-interactively 'meme-create-image)
+    ;; Without prefix arg: copy to clipboard
+    (meme-copy-to-clipboard)))
+
+(defun meme-copy-to-clipboard ()
+  "Copy the current meme to the clipboard."
   (interactive)
-  (call-interactively 'meme-create-image))
+  ;; Ensure the SVG has the latest text overlays applied
+  (meme--refresh-preview)
+  (let ((svg meme-svg)
+        (temp-file (make-temp-file "meme-" nil ".png")))
+    (unwind-protect
+        (progn
+          ;; First, convert SVG to PNG file
+          (with-temp-buffer
+            (svg-print svg)
+            (let ((result (call-process-region (point-min) (point-max) "convert"
+                                               nil nil nil "svg:-" (expand-file-name temp-file))))
+              (unless (= result 0)
+                (error "Failed to convert SVG to PNG"))))
+          
+          ;; Then copy PNG to clipboard
+          (cond
+           ((eq system-type 'darwin)
+            ;; macOS - use osascript with TIFF picture type (works with PNG files)
+            (let* ((abs-path (expand-file-name temp-file))
+                   (script (format "set the clipboard to (read (POSIX file \"%s\") as TIFF picture)" abs-path))
+                   (result (call-process "osascript" nil nil nil "-e" script)))
+              (if (= result 0)
+                  (message "Meme copied to clipboard")
+                (error "Failed to copy to clipboard"))))
+           
+           ((executable-find "xclip")
+            ;; Linux with xclip
+            (let ((result (call-process "xclip" nil nil nil
+                                        "-selection" "clipboard"
+                                        "-t" "image/png"
+                                        "-i" temp-file)))
+              (if (= result 0)
+                  (message "Meme copied to clipboard")
+                (error "Failed to copy to clipboard"))))
+           
+           (t
+            (message "Clipboard copy not supported on this system. Use C-u C-c C-c to save to file."))))
+      ;; Always clean up temp file
+      (when (file-exists-p temp-file)
+        (delete-file temp-file)))))
 
 ;;; Main entry points
 
