@@ -1,4 +1,14 @@
+* Strick TODOS
+ - Transient buffer
+ - meme search
+ - Image previews?
+ - Claeanup?
+ - Smoother flow
+   - Like - maybe going to the directory when the meme is done, etc.
+      
+
 * Table of Contents                                                     :TOC:
+- [[#strick-todos][Strick TODOS]]
 - [[#dependencies][Dependencies]]
   - [[#emacs-version][Emacs Version]]
   - [[#transient-package][Transient Package]]
