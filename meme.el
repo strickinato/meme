@@ -376,22 +376,32 @@ work correctly in the current version."
       (setq column (current-column)))
     (setq meme-column column)))
 
-;; Custom keymap for widgets that overrides C-c C-c
-(defvar meme-widget-field-keymap
-  (let ((map (copy-keymap widget-field-keymap)))
-    (define-key map (kbd "C-c C-c") 'meme-save)
-    map)
-  "Keymap for meme widget fields, with custom C-c C-c binding.")
-
 (defun meme-quit ()
   "Quit the meme buffer and kill it."
   (interactive)
   (kill-buffer (current-buffer)))
 
+(defun meme-widget-blur ()
+  "Move focus out of the widget to the buffer."
+  (interactive)
+  (goto-char (point-max)))
+
+;; Custom keymap for widgets that overrides C-c C-c and C-c C-k
+(defvar meme-widget-field-keymap
+  (let ((map (copy-keymap widget-field-keymap)))
+    (define-key map (kbd "C-c C-c") 'meme-save)
+    (define-key map (kbd "C-c C-k") 'meme-quit)
+    (define-key map (kbd "<escape>") 'meme-widget-blur)
+    (define-key map (kbd "ESC") 'meme-widget-blur)
+    map)
+  "Keymap for meme widget fields, with custom C-c C-c and C-c C-k bindings.")
+
 (defvar meme-mode-map
   (let ((map (make-sparse-keymap)))
     ;; Standard Emacs save binding
     (define-key map (kbd "C-c C-c") 'meme-save)
+    ;; Standard Emacs abort binding
+    (define-key map (kbd "C-c C-k") 'meme-quit)
     ;; Navigation
     (define-key map (kbd "q") 'meme-quit)
     map)
