@@ -227,6 +227,9 @@ Set to nil to display at full size."
                                                 (cons (file-name-nondirectory f) f))
                                               files)))
                      file))
+      ;; Kill old buffer if it exists to start fresh
+      (when (get-buffer "*meme*")
+        (kill-buffer "*meme*"))
       (switch-to-buffer (get-buffer-create "*meme*"))
       (meme-mode)
       (meme--setup-image file))))
@@ -234,6 +237,9 @@ Set to nil to display at full size."
 (defun meme-file (file)
   "Create a meme from FILE."
   (interactive "fImage to memefy: ")
+  ;; Kill old buffer if it exists to start fresh
+  (when (get-buffer "*meme*")
+    (kill-buffer "*meme*"))
   (switch-to-buffer (get-buffer-create "*meme*"))
   (meme-mode)
   (meme--setup-image file))
@@ -377,12 +383,17 @@ work correctly in the current version."
     map)
   "Keymap for meme widget fields, with custom C-c C-c binding.")
 
+(defun meme-quit ()
+  "Quit the meme buffer and kill it."
+  (interactive)
+  (kill-buffer (current-buffer)))
+
 (defvar meme-mode-map
   (let ((map (make-sparse-keymap)))
     ;; Standard Emacs save binding
     (define-key map (kbd "C-c C-c") 'meme-save)
     ;; Navigation
-    (define-key map (kbd "q") 'quit-window)
+    (define-key map (kbd "q") 'meme-quit)
     map)
   "Keymap for meme-mode.")
 
@@ -398,14 +409,7 @@ Press \\[quit-window] to quit.
 Other settings (margin, size, color, alignment, font) can be
 adjusted via M-x commands like `meme-set-top-margin'.
 
-\\{meme-mode-map}"
-  ;; Handle evil-mode if present
-  (when (and (fboundp 'evil-set-initial-state)
-             (fboundp 'evil-emacs-state))
-    ;; Set the initial state for future buffers
-    (evil-set-initial-state 'meme-mode 'emacs)
-    ;; Actually switch to emacs state in this buffer
-    (evil-emacs-state)))
+\\{meme-mode-map}")
 
 (defun meme--insert-thumbnails ()
   (let* ((dir meme-dir)
@@ -481,6 +485,13 @@ adjusted via M-x commands like `meme-set-top-margin'.
 (defun meme--setup-image (file)
   "Set up the meme buffer with FILE and initialize state."
   (let ((inhibit-read-only t))
+    ;; Clean up any existing widgets
+    (when (bound-and-true-p meme--top-widget)
+      (ignore-errors (widget-delete meme--top-widget)))
+    (when (bound-and-true-p meme--bottom-widget)
+      (ignore-errors (widget-delete meme--bottom-widget)))
+    ;; Remove any widget overlays
+    (remove-overlays)
     (erase-buffer)
     (let* ((image-scaling-factor 1)
 	   (image (create-image file (meme--image-type)))
