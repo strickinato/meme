@@ -1,13 +1,13 @@
 * Table of Contents                                                     :TOC:
- - [[#dependencies][Dependencies]]
-   - [[#emacs-version][Emacs Version]]
-   - [[#microsoft-true-type-fonts][Microsoft True Type Fonts]]
-   - [[#melpa-repository-packages][MELPA Repository Packages]]
- - [[#installation-from-source][Installation From Source]]
- - [[#configuration][Configuration]]
- - [[#usage][Usage]]
-   - [[#collection-of-images][Collection of Images]]
-   - [[#select-an-image-file][Select an Image File]]
+- [[#dependencies][Dependencies]]
+  - [[#emacs-version][Emacs Version]]
+  - [[#microsoft-true-type-fonts][Microsoft True Type Fonts]]
+- [[#installation-from-source][Installation From Source]]
+- [[#configuration][Configuration]]
+- [[#usage][Usage]]
+  - [[#collection-of-images][Collection of Images]]
+  - [[#select-an-image-file][Select an Image File]]
+
 * Dependencies
 ** Emacs Version
 To use this library, you need Emacs 29 or later.  It has to be built
@@ -15,11 +15,6 @@ with all the normal image-related goodies.
 
 See [[https://lars.ingebrigtsen.no/2014/11/13/welcome-new-emacs-developers/][Welcome New Emacs Developers]] for simple instructions on how to do
 this.
-
-** imgur.el library
-
-Meme.el depends on [[https://github.com/larsmagne/imgur.el][imgur.el]]. Download it and put it in your
-~load-path~.
 
 ** Microsoft True Type Fonts
 You will also need to get the correct fonts,

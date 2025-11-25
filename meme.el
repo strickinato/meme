@@ -34,31 +34,30 @@
 (require 'cl-lib)
 (require 'eww)
 (require 'svg)
-(require 'imgur)
 
 (defgroup meme nil
-	"Meme-related options."
-	:group 'multimedia)
+  "Meme-related options."
+  :group 'multimedia)
 
 (defcustom meme-dir (expand-file-name "images" (file-name-directory (locate-library "meme")))
-	"The directory with meme files."
-	:group 'meme
-	:type 'directory)
+  "The directory with meme files."
+  :group 'meme
+  :type 'directory)
 
 (defcustom meme-width 1200
   "The width of the meme images that are generated."
-	:group 'meme
-	:type 'natnum)
+  :group 'meme
+  :type 'natnum)
 
 (defcustom meme-mp4-output-width 1200
   "Resulting width of mp4 files."
-	:group 'meme
-	:type 'natnum)
+  :group 'meme
+  :type 'natnum)
 
 (defcustom meme-font "impact"
-	"Font to use."
-	:group 'meme
-	:type 'string)
+  "Font to use."
+  :group 'meme
+  :type 'string)
 
 (defvar meme-svg)
 (defvar meme-animation)
@@ -466,7 +465,7 @@
       (setq meme-font fallback))))
 
 (defun meme-save-or-upload (&optional exit)
-  "Save the meme or upload it to imgur."
+  "Save the meme."
   (interactive "P")
   (cond
    (meme-animation
@@ -488,27 +487,8 @@
 	 (format "<video autoplay loop muted poster=%S><source src=%S type=\"video/mp4\"></video>\n\n"
 		 (cdr out)
 		 (car out))))))
-   ((eq (car (read-multiple-choice
-	      "Save or upload?"
-	      '((?s "save" "Save the meme in the format of your choice")
-		(?u "upload" "Upload the meme to imgur"))))
-	?s)
-    (call-interactively 'meme-create-image))
    (t
-    (let ((svg meme-svg))
-      (with-temp-buffer
-	(set-buffer-multibyte nil)
-	(svg-print svg)
-	(call-process-region (point-min) (point-max) "convert"
-			     t (list (current-buffer) nil) nil
-			     "svg:-" "png:-")
-	(let ((url (imgur-upload-image (buffer-string) t)))
-	  (if (not url)
-	      (message "Upload failed")
-	    (message "Copied '%s' to the kill ring" url)
-	    (with-temp-buffer
-	      (insert (url-encode-url url))
-	      (copy-region-as-kill (point-min) (point-max))))))))))
+    (call-interactively 'meme-create-image))))
 
 (defun meme-create-image (file)
   "Write the meme in the current buffer to a file."
