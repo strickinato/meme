@@ -1,12 +1,16 @@
 * Table of Contents                                                     :TOC:
 - [[#dependencies][Dependencies]]
   - [[#emacs-version][Emacs Version]]
+  - [[#transient-package][Transient Package]]
   - [[#microsoft-true-type-fonts][Microsoft True Type Fonts]]
 - [[#installation-from-source][Installation From Source]]
 - [[#configuration][Configuration]]
 - [[#usage][Usage]]
   - [[#collection-of-images][Collection of Images]]
   - [[#select-an-image-file][Select an Image File]]
+  - [[#transient-menu-interface][Transient Menu Interface]]
+  - [[#keybindings-in-meme-mode][Keybindings in Meme Mode]]
+  - [[#note-on-animated-gifs][Note on Animated GIFs]]
 
 * Dependencies
 ** Emacs Version
@@ -15,6 +19,11 @@ with all the normal image-related goodies.
 
 See [[https://lars.ingebrigtsen.no/2014/11/13/welcome-new-emacs-developers/][Welcome New Emacs Developers]] for simple instructions on how to do
 this.
+
+** Transient Package
+This package requires the ~transient~ package for its menu interface.
+Transient is included with Emacs 28+, but if you're using an older
+version, you can install it from MELPA.
 
 ** Microsoft True Type Fonts
 You will also need to get the correct fonts,
@@ -48,9 +57,52 @@ Then in your ~init.el~ add the following:
 * Usage
 #+CAPTION: Remove font and will fallback to default system setting.
 [[./screenshot.png]]
-You can now effectively generate memes within Emacs from
+
+Meme.el provides an interactive interface for creating memes with a modern transient menu system.
+
 ** Collection of Images
-~M-x meme~, will allow you choose an image to edit from those
-stored in =/path/to/src/meme/images=
+Run ~M-x meme~ to create a meme from your image collection:
+1. You'll be prompted to select an image using completion (with file names)
+2. The selected image will be displayed in a buffer
+3. A transient menu will automatically open with configuration options
+
 ** Select an Image File
-~M-x meme-file~ will let you browse to the desired image file.
+Run ~M-x meme-file~ to create a meme from any image file:
+1. Browse to and select your desired image file
+2. The image will be displayed in a buffer
+3. The transient menu will open automatically
+
+** Transient Menu Interface
+Once an image is loaded, the transient menu provides these options:
+
+*** Top Text Settings
+- ~tt~ :: Set top text content
+- ~tm~ :: Adjust top text margin
+- ~ts~ :: Change top text size
+- ~tc~ :: Set top text color
+- ~ta~ :: Configure top text alignment (left/middle/right/pixels)
+- ~tf~ :: Choose top text font family
+
+*** Bottom Text Settings
+- ~bt~ :: Set bottom text content
+- ~bm~ :: Adjust bottom text margin
+- ~bs~ :: Change bottom text size
+- ~bc~ :: Set bottom text color
+- ~ba~ :: Configure bottom text alignment (left/middle/right/pixels)
+- ~bf~ :: Choose bottom text font family
+
+*** Actions
+- ~r~ :: Refresh preview with current settings
+- ~s~ :: Save the meme to a file
+- ~q~ :: Quit the transient menu
+
+** Keybindings in Meme Mode
+- ~RET~ or ~?~ or ~C-c C-c~ :: Open the transient menu
+- ~r~ :: Refresh preview
+- ~C-c C-s~ :: Quick save (prompts for filename)
+
+** Note on Animated GIFs
+The ~meme-gif~ function for creating animated memes has not yet been updated
+to work with the new transient-based interface. It currently relies on the
+old form-based UI and may not function correctly. Support for animated GIFs
+with the transient interface is planned for a future update.

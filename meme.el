@@ -34,6 +34,7 @@
 (require 'cl-lib)
 (require 'eww)
 (require 'svg)
+(require 'transient)
 
 (defgroup meme nil
   "Meme-related options."
@@ -67,25 +68,219 @@
 (defvar meme-trim-gif t
   "If non-nil, trim images before making gifs.")
 
+;; Buffer-local state variables for transient UI
+(defvar-local meme--current-file nil
+  "The currently loaded image file.")
+(defvar-local meme--image-height nil
+  "The calculated height of the current SVG.")
+(defvar-local meme--top-text ""
+  "Top text for the meme.")
+(defvar-local meme--top-margin 20
+  "Top text margin.")
+(defvar-local meme--top-size 60
+  "Top text font size.")
+(defvar-local meme--top-color "white"
+  "Top text color.")
+(defvar-local meme--top-align "middle"
+  "Top text alignment (left, middle, right, or pixel offset).")
+(defvar-local meme--top-family "impact"
+  "Top text font family.")
+
+(defvar-local meme--bottom-text ""
+  "Bottom text for the meme.")
+(defvar-local meme--bottom-margin 20
+  "Bottom text margin.")
+(defvar-local meme--bottom-size 60
+  "Bottom text font size.")
+(defvar-local meme--bottom-color "white"
+  "Bottom text color.")
+(defvar-local meme--bottom-align "middle"
+  "Bottom text alignment (left, middle, right, or pixel offset).")
+(defvar-local meme--bottom-family "impact"
+  "Bottom text font family.")
+
+;;; Transient menu helpers
+
+(defun meme--refresh-preview ()
+  "Refresh the meme preview with current settings."
+  (interactive)
+  (when (and meme-svg (derived-mode-p 'meme-mode))
+    (let* ((inhibit-read-only t)
+           (top-props (list :text (list :value meme--top-text :name "top-text")
+                            :margin (list :value (number-to-string meme--top-margin))
+                            :size (list :value (number-to-string meme--top-size))
+                            :color (list :value meme--top-color)
+                            :align (list :value meme--top-align)
+                            :family (list :value meme--top-family)))
+           (bottom-props (list :text (list :value meme--bottom-text :name "bottom-text")
+                               :margin (list :value (number-to-string meme--bottom-margin))
+                               :size (list :value (number-to-string meme--bottom-size))
+                               :color (list :value meme--bottom-color)
+                               :align (list :value meme--bottom-align)
+                               :family (list :value meme--bottom-family)))
+           (height (or meme--image-height 800)))
+      ;; Update the SVG with text overlays
+      (meme--update-meme meme-svg height top-props bottom-props t)
+      ;; Re-render the SVG in the buffer
+      (erase-buffer)
+      (svg-insert-image meme-svg)
+      (insert "\n")
+      (goto-char (point-min)))))
+
+;;; Transient menu definition
+
+(transient-define-infix meme--set-top-text ()
+  :description "Top text"
+  :class 'transient-lisp-variable
+  :variable 'meme--top-text
+  :reader (lambda (&rest _) (read-string "Top text: " meme--top-text))
+  :transient t)
+
+(transient-define-infix meme--set-top-margin ()
+  :description "Top margin"
+  :class 'transient-lisp-variable
+  :variable 'meme--top-margin
+  :reader (lambda (&rest _) (read-number "Top margin: " meme--top-margin))
+  :transient t)
+
+(transient-define-infix meme--set-top-size ()
+  :description "Top size"
+  :class 'transient-lisp-variable
+  :variable 'meme--top-size
+  :reader (lambda (&rest _) (read-number "Top font size: " meme--top-size))
+  :transient t)
+
+(transient-define-infix meme--set-top-color ()
+  :description "Top color"
+  :class 'transient-lisp-variable
+  :variable 'meme--top-color
+  :reader (lambda (&rest _) (read-string "Top color: " meme--top-color))
+  :transient t)
+
+(transient-define-infix meme--set-top-align ()
+  :description "Top align"
+  :class 'transient-lisp-variable
+  :variable 'meme--top-align
+  :reader (lambda (&rest _) (read-string "Top align (left/middle/right/pixels): " meme--top-align))
+  :transient t)
+
+(transient-define-infix meme--set-top-family ()
+  :description "Top font"
+  :class 'transient-lisp-variable
+  :variable 'meme--top-family
+  :reader (lambda (&rest _) (read-string "Top font family: " meme--top-family))
+  :transient t)
+
+(transient-define-infix meme--set-bottom-text ()
+  :description "Bottom text"
+  :class 'transient-lisp-variable
+  :variable 'meme--bottom-text
+  :reader (lambda (&rest _) (read-string "Bottom text: " meme--bottom-text))
+  :transient t)
+
+(transient-define-infix meme--set-bottom-margin ()
+  :description "Bottom margin"
+  :class 'transient-lisp-variable
+  :variable 'meme--bottom-margin
+  :reader (lambda (&rest _) (read-number "Bottom margin: " meme--bottom-margin))
+  :transient t)
+
+(transient-define-infix meme--set-bottom-size ()
+  :description "Bottom size"
+  :class 'transient-lisp-variable
+  :variable 'meme--bottom-size
+  :reader (lambda (&rest _) (read-number "Bottom font size: " meme--bottom-size))
+  :transient t)
+
+(transient-define-infix meme--set-bottom-color ()
+  :description "Bottom color"
+  :class 'transient-lisp-variable
+  :variable 'meme--bottom-color
+  :reader (lambda (&rest _) (read-string "Bottom color: " meme--bottom-color))
+  :transient t)
+
+(transient-define-infix meme--set-bottom-align ()
+  :description "Bottom align"
+  :class 'transient-lisp-variable
+  :variable 'meme--bottom-align
+  :reader (lambda (&rest _) (read-string "Bottom align (left/middle/right/pixels): " meme--bottom-align))
+  :transient t)
+
+(transient-define-infix meme--set-bottom-family ()
+  :description "Bottom font"
+  :class 'transient-lisp-variable
+  :variable 'meme--bottom-family
+  :reader (lambda (&rest _) (read-string "Bottom font family: " meme--bottom-family))
+  :transient t)
+
+(transient-define-suffix meme-transient-save ()
+  "Save the current meme."
+  :description "Save meme"
+  (interactive)
+  (call-interactively #'meme-create-image))
+
+(transient-define-suffix meme-transient-refresh ()
+  "Refresh the meme preview."
+  :description "Refresh preview"
+  :transient t
+  (interactive)
+  (meme--refresh-preview))
+
+(transient-define-prefix meme-transient ()
+  "Configure meme settings."
+  ["Top Text"
+   [("tt" "Text" meme--set-top-text)
+    ("tm" "Margin" meme--set-top-margin)
+    ("ts" "Size" meme--set-top-size)]
+   [("tc" "Color" meme--set-top-color)
+    ("ta" "Align" meme--set-top-align)
+    ("tf" "Font" meme--set-top-family)]]
+  ["Bottom Text"
+   [("bt" "Text" meme--set-bottom-text)
+    ("bm" "Margin" meme--set-bottom-margin)
+    ("bs" "Size" meme--set-bottom-size)]
+   [("bc" "Color" meme--set-bottom-color)
+    ("ba" "Align" meme--set-bottom-align)
+    ("bf" "Font" meme--set-bottom-family)]]
+  ["Actions"
+   [("r" "Refresh preview" meme-transient-refresh)
+    ("s" "Save" meme-transient-save)
+    ("q" "Quit" transient-quit-one)]])
+
 (defun meme ()
   "Create a meme image interactively in Emacs."
   (interactive)
-  (switch-to-buffer (get-buffer-create "*meme*"))
-  (meme-mode)
-  (meme--insert-thumbnails)
-  (setq-local post-command-hook nil)
-  (setq-local meme-column 0)
-  (add-hook 'post-command-hook 'meme--fix-point))
+  (let* ((files (directory-files meme-dir t "\\.jpg\\'"))
+         (file (completing-read "Select meme image: "
+                                (mapcar (lambda (f)
+                                          (cons (file-name-nondirectory f) f))
+                                        files)
+                                nil t)))
+    (when file
+      ;; If user selected from the alist, get the full path
+      (setq file (or (cdr (assoc file (mapcar (lambda (f)
+                                                (cons (file-name-nondirectory f) f))
+                                              files)))
+                     file))
+      (switch-to-buffer (get-buffer-create "*meme*"))
+      (meme-mode)
+      (meme--setup-image file)
+      (meme-transient))))
 
 (defun meme-file (file)
   "Create a meme from FILE."
   (interactive "fImage to memefy: ")
   (switch-to-buffer (get-buffer-create "*meme*"))
   (meme-mode)
-  (meme--setup-image file))
+  (meme--setup-image file)
+  (meme-transient))
 
 (defun meme-gif (directory match &optional extra-overlay)
-  "Create a animated meme GIF interactively in Emacs."
+  "Create a animated meme GIF interactively in Emacs.
+
+NOTE: This function currently relies on the old EWW-based form interface
+and has not yet been updated for the new transient-based UI. It may not
+work correctly in the current version."
   (interactive "DSource directory: \nsMatching files (regexp): ")
   (switch-to-buffer (get-buffer-create "*meme*"))
   (meme-mode)
@@ -215,25 +410,24 @@
 (defvar meme-mode-map
   (let ((map (make-keymap)))
     (set-keymap-parent map special-mode-map)
-    (define-key map "\r" 'meme-save-or-upload)
+    (define-key map "\r" 'meme-transient)
+    (define-key map "?" 'meme-transient)
+    (define-key map (kbd "C-c C-c") 'meme-transient)
+    (define-key map (kbd "C-c C-s") 'meme-create-image)
+    (define-key map "r" 'meme--refresh-preview)
     map))
 
 (define-derived-mode meme-mode special-mode "Meme"
-  "Major mode for creating meme images.
+  "Major mode for creating meme images with a transient menu interface.
+
+Use \\[meme-transient] to open the configuration menu where you can:
+- Set top and bottom text
+- Adjust margins, sizes, colors, alignment, and fonts
+- Refresh the preview
+- Save the meme
 
 \\{meme-mode-map}"
-  ;;(setq-local meme-font "impact")
   (setq buffer-read-only t))
-
-(defvar meme--select-map
-  (let ((map (make-sparse-keymap)))
-    (define-key map "\r" 'meme-select-image)
-    map))
-
-(defvar meme--submit-map
-  (let ((map (make-sparse-keymap)))
-    (define-key map "\r" 'meme-save-or-upload)
-    map))
 
 (defun meme--insert-thumbnails ()
   (let* ((dir meme-dir)
@@ -307,6 +501,7 @@
       (buffer-string)))))
 
 (defun meme--setup-image (file)
+  "Set up the meme buffer with FILE and initialize state."
   (let ((inhibit-read-only t))
     (erase-buffer))
   (let* ((image-scaling-factor 1)
@@ -316,35 +511,35 @@
 	 (height (* (cdr image-size) (/ width (float (car image-size)))))
 	 (svg (svg-create width height
 			  :xmlns:xlink "http://www.w3.org/1999/xlink"))
-	 (inhibit-read-only t)
-	 (top (meme--insert-inputs "top"))
-	 (bottom (meme--insert-inputs "bottom")))
-    (insert "\n")
-    (svg-insert-image svg)
-    (insert (make-string 20 ? ))
-    (insert-image (create-image
-		   (expand-file-name
-		    "manual.png"
-		    (file-name-directory (locate-library "meme")))
-		   (meme--image-type)
-		   nil :max-width 120)
-		  " ")
+	 (inhibit-read-only t))
+    ;; Initialize buffer-local state variables with defaults
+    (setq-local meme--current-file file)
+    (setq-local meme--image-height height)
+    (setq-local meme--top-text "")
+    (setq-local meme--top-margin 20)
+    (setq-local meme--top-size 60)
+    (setq-local meme--top-color "white")
+    (setq-local meme--top-align "middle")
+    (setq-local meme--top-family meme-font)
+    (setq-local meme--bottom-text "")
+    (setq-local meme--bottom-margin 20)
+    (setq-local meme--bottom-size 60)
+    (setq-local meme--bottom-color "white")
+    (setq-local meme--bottom-align "middle")
+    (setq-local meme--bottom-family meme-font)
+    ;; Embed the source image in the SVG
     (svg-embed svg file (meme--image-type-for-svg file) nil
 	       :width width
 	       :height (round height))
-    (eww-size-text-inputs)
-    (goto-char (next-single-property-change (point-min) 'eww-form))
+    ;; Render the SVG in the buffer
+    (goto-char (point-min))
+    (svg-insert-image svg)
+    (insert "\n")
+    ;; Store the SVG and animation state
     (setq-local meme-svg svg)
     (setq-local meme-animation nil)
-    (setq after-change-functions nil)
-    (add-hook 'after-change-functions #'eww-process-text-input nil t)
-    (setq-local post-command-hook nil)
     (setq buffer-read-only t)
-    (add-hook 'post-command-hook
-	      (lambda ()
-		(meme--update-meme svg height top bottom)))
-    (set-buffer-modified-p nil)
-    (list :svg svg :height height :top top :bottom bottom)))
+    (goto-char (point-min))))
 
 (defun meme--value (elem name &optional number)
   (let ((value (plist-get (plist-get elem name) :value)))
@@ -353,8 +548,9 @@
       value)))
 
 (defun meme--update-meme (svg height top bottom &optional force)
-  (when (or force
-	    (buffer-modified-p))
+  "Update the SVG with text from TOP and BOTTOM property lists.
+If FORCE is non-nil, update regardless of buffer modification state."
+  (when force
     (let* ((inhibit-read-only t)
 	   (image-scaling-factor 1))
       (meme--update-text svg top
@@ -364,8 +560,7 @@
 			 nil)
       (meme--update-text svg bottom
 			 (- height (meme--value bottom :margin t))
-			 t)
-      (set-buffer-modified-p nil))))
+			 t))))
 
 (defun meme--update-text (svg data y-offset bottom)
   (let* ((elem (plist-get data :text))
@@ -493,6 +688,8 @@
 (defun meme-create-image (file)
   "Write the meme in the current buffer to a file."
   (interactive "FFile name to write to: ")
+  ;; Ensure the SVG has the latest text overlays applied
+  (meme--refresh-preview)
   (let ((svg meme-svg))
     (with-temp-buffer
       (svg-print svg)
@@ -500,7 +697,8 @@
 	  (write-region (point-min) (point-max) file)
 	(call-process-region (point-min) (point-max) "convert"
 			     nil nil nil "svg:-"
-			     (file-truename file))))))
+			     (file-truename file)))))
+  (message "Meme saved to %s" file))
 
 (defun meme--animate (meme-data data)
   (when (buffer-live-p (plist-get data :buffer))
