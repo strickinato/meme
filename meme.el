@@ -409,8 +409,12 @@ Uses ffmpeg to efficiently overlay text without extracting frames."
 
 (defun meme-file (file)
   "Create a meme from FILE.
+If FILE is a URL, downloads it first.
 If FILE is a GIF, creates an animated meme with text overlay."
   (interactive "fImage to memefy: ")
+  ;; Handle URLs
+  (when (string-match-p "^https?://" file)
+    (setq file (meme--download-url file)))
   ;; Kill old buffer if it exists to start fresh
   (when (get-buffer "*meme*")
     (kill-buffer "*meme*"))
@@ -419,6 +423,25 @@ If FILE is a GIF, creates an animated meme with text overlay."
   (if (string-match-p "\\.gif\\'" file)
       (meme--setup-gif-from-file file)
     (meme--setup-image file)))
+
+(defun meme-url (url)
+  "Create a meme from an image at URL."
+  (interactive "sImage URL: ")
+  (meme-file url))
+
+(defun meme--download-url (url)
+  "Download image from URL and return local file path.
+Prompts user whether to save to meme directory or use temporary file."
+  (let* ((filename (file-name-nondirectory (url-file-nondirectory url)))
+         (save-permanently (y-or-n-p (format "Save %s to meme directory for future use? " filename)))
+         (local-file (if save-permanently
+                         (expand-file-name filename meme-dir)
+                       (make-temp-file "meme-download-" nil 
+                                       (concat "." (file-name-extension filename))))))
+    (message "Downloading %s..." url)
+    (url-copy-file url local-file t)
+    (message "Downloaded to %s" local-file)
+    local-file))
 
 (defvar-local meme--gif-start-widget nil)
 (defvar-local meme--gif-end-widget nil)
