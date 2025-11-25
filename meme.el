@@ -161,6 +161,71 @@ Set to nil to display at full size."
                                'face 'shadow))
     (widget-setup)))
 
+(defun meme--display-gif-controls (num-files)
+  "Display editable controls for GIF animation with NUM-FILES total frames."
+  (let ((inhibit-read-only t))
+    (goto-char (point-min))
+    (widget-insert (propertize "Animated Meme Creator" 'face 'bold))
+    (widget-insert " - Edit text and press ")
+    (widget-insert (propertize "C-c C-c" 'face 'bold))
+    (widget-insert " to save GIF\n\n")
+    
+    (widget-insert (propertize "Top Text:    " 'face 'bold))
+    (setq meme--top-widget
+          (widget-create 'editable-field
+                         :size 60
+                         :format "%v"
+                         :notify 'meme--on-text-change
+                         :keymap meme-widget-field-keymap
+                         :value meme--top-text))
+    (widget-insert "\n")
+    
+    (widget-insert (propertize "Bottom Text: " 'face 'bold))
+    (setq meme--bottom-widget
+          (widget-create 'editable-field
+                         :size 60
+                         :format "%v"
+                         :notify 'meme--on-text-change
+                         :keymap meme-widget-field-keymap
+                         :value meme--bottom-text))
+    (widget-insert "\n\n")
+    
+    (widget-insert (propertize "Animation Settings:\n" 'face 'bold))
+    (widget-insert "Start: ")
+    (setq meme--gif-start-widget
+          (widget-create 'editable-field
+                         :size 4
+                         :format "%v"
+                         :value "0"))
+    (widget-insert "  End: ")
+    (setq meme--gif-end-widget
+          (widget-create 'editable-field
+                         :size 4
+                         :format "%v"
+                         :value (format "%d" num-files)))
+    (widget-insert "  Skip: ")
+    (setq meme--gif-skip-widget
+          (widget-create 'editable-field
+                         :size 4
+                         :format "%v"
+                         :value "0"))
+    (widget-insert "  Rate (fps): ")
+    (setq meme--gif-rate-widget
+          (widget-create 'editable-field
+                         :size 4
+                         :format "%v"
+                         :value "25"))
+    (widget-insert "  Mode: ")
+    (setq meme--gif-mode-widget
+          (widget-create 'editable-field
+                         :size 8
+                         :format "%v"
+                         :value "restart"))
+    (widget-insert "\n\n")
+    (widget-insert (propertize "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n" 
+                               'face 'shadow))
+    (widget-setup)))
+
 (defun meme--redisplay ()
   "Redisplay the meme preview without recreating widgets."
   (when (and meme-svg (derived-mode-p 'meme-mode))
@@ -208,13 +273,71 @@ Set to nil to display at full size."
 (defun meme-save (arg)
   "Save the current meme.
 With no prefix argument, copy the meme to the clipboard.
-With prefix argument (C-u), prompt to save to a file."
+With prefix argument (C-u), prompt to save to a file.
+If this is an animated meme, always prompts to save as GIF/MP4/WEBP."
   (interactive "P")
-  (if arg
-      ;; With prefix arg: save to file
-      (call-interactively 'meme-create-image)
-    ;; Without prefix arg: copy to clipboard
-    (meme-copy-to-clipboard)))
+  (cond
+   ;; GIF file (not extracted frames)
+   ((eq meme-animation 'gif-file)
+    (call-interactively 'meme-save-gif-with-text))
+   ;; Animated meme from directory
+   (meme-animation
+    (call-interactively 'meme-save-or-upload))
+   ;; Static meme with prefix: save to file
+   (arg
+    (call-interactively 'meme-create-image))
+   ;; Static meme without prefix: copy to clipboard
+   (t
+    (meme-copy-to-clipboard))))
+
+(defun meme-save-gif-with-text (output-file)
+  "Save the current GIF meme with text overlay to OUTPUT-FILE.
+Uses ffmpeg to efficiently overlay text without extracting frames."
+  (interactive "FOutput file: ")
+  (unless (eq meme-animation 'gif-file)
+    (error "Not a GIF-based meme"))
+  
+  (message "Adding text overlay to GIF...")
+  
+  ;; Build ffmpeg drawtext filters for top and bottom text
+  (let* ((top-text (upcase meme--top-text))
+         (bottom-text (upcase meme--bottom-text))
+         (filters nil))
+    
+    ;; Add top text filter if text exists
+    (when (not (string-empty-p top-text))
+      (push (format "drawtext=text='%s':fontfile=/System/Library/Fonts/Supplemental/Impact.ttf:fontsize=%d:fontcolor=%s:borderw=2:bordercolor=black:x=(w-text_w)/2:y=%d"
+                    (meme--escape-ffmpeg-text top-text)
+                    meme--top-size
+                    meme--top-color
+                    meme--top-margin)
+            filters))
+    
+    ;; Add bottom text filter if text exists
+    (when (not (string-empty-p bottom-text))
+      (push (format "drawtext=text='%s':fontfile=/System/Library/Fonts/Supplemental/Impact.ttf:fontsize=%d:fontcolor=%s:borderw=2:bordercolor=black:x=(w-text_w)/2:y=h-%d-text_h"
+                    (meme--escape-ffmpeg-text bottom-text)
+                    meme--bottom-size
+                    meme--bottom-color
+                    meme--bottom-margin)
+            filters))
+    
+    (if (null filters)
+        (progn
+          ;; No text, just copy the file
+          (copy-file meme--original-gif-file output-file t)
+          (message "GIF saved to %s (no text overlay)" output-file))
+      ;; Apply text overlay with ffmpeg
+      (let* ((filter-chain (mapconcat 'identity (nreverse filters) ","))
+             (result (call-process "ffmpeg" nil nil nil
+                                   "-i" (expand-file-name meme--original-gif-file)
+                                   "-vf" filter-chain
+                                   "-loop" "0"  ; Loop forever
+                                   "-y"  ; Overwrite output
+                                   (expand-file-name output-file))))
+        (if (= result 0)
+            (message "GIF saved to %s" output-file)
+          (error "Failed to create GIF with text overlay"))))))
 
 (defun meme-copy-to-clipboard ()
   "Copy the current meme to the clipboard."
@@ -285,77 +408,50 @@ With prefix argument (C-u), prompt to save to a file."
       (meme--setup-image file))))
 
 (defun meme-file (file)
-  "Create a meme from FILE."
+  "Create a meme from FILE.
+If FILE is a GIF, creates an animated meme with text overlay."
   (interactive "fImage to memefy: ")
   ;; Kill old buffer if it exists to start fresh
   (when (get-buffer "*meme*")
     (kill-buffer "*meme*"))
   (switch-to-buffer (get-buffer-create "*meme*"))
   (meme-mode)
-  (meme--setup-image file))
+  (if (string-match-p "\\.gif\\'" file)
+      (meme--setup-gif-from-file file)
+    (meme--setup-image file)))
+
+(defvar-local meme--gif-start-widget nil)
+(defvar-local meme--gif-end-widget nil)
+(defvar-local meme--gif-skip-widget nil)
+(defvar-local meme--gif-rate-widget nil)
+(defvar-local meme--gif-mode-widget nil)
 
 (defun meme-gif (directory match &optional extra-overlay)
-  "Create a animated meme GIF interactively in Emacs.
-
-NOTE: This function currently relies on the old EWW-based form interface
-and has not yet been updated for the new hotkey-driven UI. It may not
-work correctly in the current version."
+  "Create an animated meme GIF interactively in Emacs.
+DIRECTORY is the source directory containing image files.
+MATCH is a regexp to match image files.
+EXTRA-OVERLAY is an optional function to add extra overlays to each frame."
   (interactive "DSource directory: \nsMatching files (regexp): ")
+  ;; Kill old buffer if it exists to start fresh
+  (when (get-buffer "*meme*")
+    (kill-buffer "*meme*"))
   (switch-to-buffer (get-buffer-create "*meme*"))
   (meme-mode)
   (when meme--timer
     (cancel-timer meme--timer)
     (setq meme--timer nil))
   (let* ((inhibit-read-only t)
-	 (files (directory-files directory nil match))
-	 (meme-data (meme--setup-image
-		     (expand-file-name (car files) directory))))
-    (setq-local after-change-functions nil)
-    (setq-local post-command-hook nil)
-    (goto-char (point-min))
-    (forward-line 4)
-    (insert "GIF    ")
-    (let ((elem (list :start (meme--text-input "start" 4 "0"))))
-      (plist-put elem :crop (meme--find-crop
-			     (mapcar (lambda (f)
-				       (expand-file-name f directory))
-				     files)))
-      (plist-put elem :files (mapcar (lambda (f)
-				       (meme--image-data 
-					(expand-file-name f directory)
-					"image/jpeg"
-					(plist-get elem :crop)))
-				     files))
-      (plist-put elem :file-names (mapcar (lambda (f)
-					    (expand-file-name f directory))
-					  files))
-      (plist-put elem :directory directory)
-      (plist-put elem :extra-overlay extra-overlay)
-      (plist-put elem :size (image-size (create-image
-					 (with-temp-buffer
-					   (meme--insert-and-trim
-					    (expand-file-name (car files)
-							      directory)
-					    (plist-get elem :crop))
-					   (buffer-string))
-					 nil t
-					 :scale 1)
-					t))
-      (plist-put elem :buffer (current-buffer))
-      (plist-put elem :timestamp (float-time))
-      (plist-put elem :index 0)
-      (plist-put elem :direction 'forward)
-      (plist-put elem :end (meme--text-input "end" 4
-					     (format "%d" (length files))))
-      (plist-put elem :skip (meme--text-input "skip" 4 "0"))
-      (plist-put elem :rate (meme--text-input "rate" 4 "25"))
-      (plist-put elem :mode (meme--text-input "mode" 8 "restart"))
-      (insert "\n")
-      (meme--animate meme-data elem)
-      (setq-local meme-animation (list meme-data elem)))
-    (eww-size-text-inputs)
-    (add-hook 'after-change-functions #'eww-process-text-input nil t)
-    nil))
+	 (files (directory-files directory nil match)))
+    (when (null files)
+      (error "No files matching %s in %s" match directory))
+    ;; Set up the first frame
+    (meme--setup-gif-image (expand-file-name (car files) directory)
+                           directory files extra-overlay)))
+
+(defcustom meme-trim-fuzz "10%"
+  "Fuzz factor for trimming images when creating GIFs."
+  :group 'meme
+  :type 'string)
 
 (defun meme--find-crop (files)
   (let ((crops nil))
@@ -363,7 +459,7 @@ work correctly in the current version."
       (with-temp-buffer
 	(call-process
 	 "convert" nil '(t nil) nil
-	 "-trim" "-fuzz" watch-directory-trim-fuzz
+	 "-trim" "-fuzz" meme-trim-fuzz
 	 file "info:-")
 	(let* ((data (seq-take
 		      (nreverse
@@ -429,6 +525,10 @@ work correctly in the current version."
 (defun meme-quit ()
   "Quit the meme buffer and kill it."
   (interactive)
+  ;; Clean up temp directory if we extracted frames from a GIF
+  (when (bound-and-true-p meme--gif-temp-dir)
+    (when (file-exists-p meme--gif-temp-dir)
+      (delete-directory meme--gif-temp-dir t)))
   (kill-buffer (current-buffer)))
 
 (defun meme-widget-blur ()
@@ -595,6 +695,188 @@ adjusted via M-x commands like `meme-set-top-margin'.
       ;; Move cursor to the top text field
       (goto-char (point-min))
       (widget-forward 1))))
+
+(defun meme--setup-gif-image (file directory files extra-overlay)
+  "Set up the meme buffer for GIF animation.
+FILE is the first frame, DIRECTORY is the source directory,
+FILES is the list of frame filenames, EXTRA-OVERLAY is an optional overlay function."
+  (let ((inhibit-read-only t))
+    ;; Clean up any existing widgets
+    (when (bound-and-true-p meme--top-widget)
+      (ignore-errors (widget-delete meme--top-widget)))
+    (when (bound-and-true-p meme--bottom-widget)
+      (ignore-errors (widget-delete meme--bottom-widget)))
+    (remove-overlays)
+    (erase-buffer)
+    (let* ((image-scaling-factor 1)
+	   (image (create-image file (meme--image-type)))
+	   (image-size (image-size image t))
+	   (width meme-width)
+	   (height (* (cdr image-size) (/ width (float (car image-size)))))
+	   (svg (svg-create width height
+			    :xmlns:xlink "http://www.w3.org/1999/xlink")))
+      ;; Initialize buffer-local state variables
+      (setq-local meme--current-file file)
+      (setq-local meme--image-height height)
+      (setq-local meme--top-text "")
+      (setq-local meme--top-margin 20)
+      (setq-local meme--top-size 60)
+      (setq-local meme--top-color "white")
+      (setq-local meme--top-align "middle")
+      (setq-local meme--top-family meme-font)
+      (setq-local meme--bottom-text "")
+      (setq-local meme--bottom-margin 20)
+      (setq-local meme--bottom-size 60)
+      (setq-local meme--bottom-color "white")
+      (setq-local meme--bottom-align "middle")
+      (setq-local meme--bottom-family meme-font)
+      
+      ;; Embed the source image in the SVG
+      (svg-embed svg file (meme--image-type-for-svg file) nil
+		 :width width
+		 :height (round height))
+      
+      ;; Store the SVG
+      (setq-local meme-svg svg)
+      
+      ;; Set up animation data
+      (let* ((crop (meme--find-crop
+                    (mapcar (lambda (f) (expand-file-name f directory)) files)))
+             (elem (list :start 0
+                         :end (length files)
+                         :skip 0
+                         :rate 25
+                         :mode "restart"
+                         :crop crop
+                         :files (mapcar (lambda (f)
+                                          (meme--image-data 
+                                           (expand-file-name f directory)
+                                           "image/jpeg"
+                                           crop))
+                                        files)
+                         :file-names (mapcar (lambda (f)
+                                               (expand-file-name f directory))
+                                             files)
+                         :directory directory
+                         :extra-overlay extra-overlay
+                         :size image-size
+                         :buffer (current-buffer)
+                         :timestamp (float-time)
+                         :index 0
+                         :direction 'forward))
+             (meme-data (list :top (list :text (list :value meme--top-text :name "top-text")
+                                         :margin (list :value "20")
+                                         :size (list :value "60")
+                                         :color (list :value "white")
+                                         :align (list :value "middle")
+                                         :family (list :value meme-font))
+                              :bottom (list :text (list :value meme--bottom-text :name "bottom-text")
+                                            :margin (list :value "20")
+                                            :size (list :value "60")
+                                            :color (list :value "white")
+                                            :align (list :value "middle")
+                                            :family (list :value meme-font))
+                              :height height)))
+        (setq-local meme-animation (list meme-data elem)))
+      
+      ;; Display GIF controls
+      (meme--display-gif-controls (length files))
+      
+      ;; Display the first frame
+      (let ((image (svg-image svg)))
+	(when meme-preview-max-width
+          (setq image (create-image (plist-get (cdr image) :data)
+                                    'svg t
+                                    :max-width meme-preview-max-width)))
+	(insert-image image))
+      (insert "\n")
+      
+      ;; Start animation
+      (meme--animate (car meme-animation) (cadr meme-animation))
+      
+      ;; Move cursor to the top text field
+      (goto-char (point-min))
+      (widget-forward 1))))
+
+(defun meme--setup-gif-from-file (gif-file)
+  "Set up the meme buffer for an animated GIF file.
+Shows preview. Frames are only extracted when saving."
+  (let ((inhibit-read-only t))
+    ;; Clean up any existing widgets  
+    (when (bound-and-true-p meme--top-widget)
+      (ignore-errors (widget-delete meme--top-widget)))
+    (when (bound-and-true-p meme--bottom-widget)
+      (ignore-errors (widget-delete meme--bottom-widget)))
+    (remove-overlays)
+    (erase-buffer)
+    
+    ;; Get GIF info (number of frames, delay)
+    (let* ((num-frames (string-to-number
+                        (with-temp-buffer
+                          (call-process "identify" nil t nil
+                                        "-format" "%n\n" (expand-file-name gif-file))
+                          (goto-char (point-min))
+                          (buffer-substring-no-properties (point) (line-end-position)))))
+           (delay (meme--get-gif-delay gif-file))
+           (fps (if delay (/ 100.0 delay) 10)))
+      
+      ;; Initialize state
+      (setq-local meme--current-file gif-file)
+      (setq-local meme--top-text "")
+      (setq-local meme--bottom-text "")
+      (setq-local meme--top-margin 20)
+      (setq-local meme--top-size 60)
+      (setq-local meme--top-color "white")
+      (setq-local meme--top-align "middle")
+      (setq-local meme--top-family meme-font)
+      (setq-local meme--bottom-margin 20)
+      (setq-local meme--bottom-size 60)
+      (setq-local meme--bottom-color "white")
+      (setq-local meme--bottom-align "middle")
+      (setq-local meme--bottom-family meme-font)
+      
+      ;; Store GIF info for export
+      (setq-local meme--original-gif-file gif-file)
+      (setq-local meme--gif-num-frames num-frames)
+      (setq-local meme--gif-fps fps)
+      (setq-local meme-animation 'gif-file)  ; Mark as GIF-based
+      
+      ;; Display controls (simple text widgets only, no animation options)
+      (meme--display-controls)
+      
+      ;; Show the original GIF with animation enabled
+      (let ((img (create-image (expand-file-name gif-file) nil nil
+                               :max-width meme-preview-max-width)))
+        (insert-image img)
+        ;; Enable GIF animation
+        (image-animate img nil t))  ; nil = default delay, t = loop forever
+      (insert "\n")
+      (insert (propertize "Preview shows original GIF. Text will be overlaid when you save.\n" 
+                          'face 'italic))
+      
+      ;; Move cursor to top text field
+      (goto-char (point-min))
+      (widget-forward 1))))
+
+(defun meme--escape-ffmpeg-text (text)
+  "Escape TEXT for use in ffmpeg drawtext filter.
+Escapes single quotes, colons, and backslashes."
+  (replace-regexp-in-string
+   "'" "\\\\'"
+   (replace-regexp-in-string
+    ":" "\\\\:"
+    (replace-regexp-in-string "\\\\" "\\\\\\\\" text))))
+
+(defun meme--get-gif-delay (gif-file)
+  "Get the delay between frames in a GIF file (in 1/100th seconds).
+Returns the delay of the first frame, or nil if it can't be determined."
+  (with-temp-buffer
+    (when (= 0 (call-process "identify" nil t nil
+                             "-format" "%T\n"
+                             (concat (expand-file-name gif-file) "[0]")))
+      (goto-char (point-min))
+      (let ((delay-str (buffer-substring-no-properties (point) (line-end-position))))
+        (string-to-number delay-str)))))
 
 (defun meme--value (elem name &optional number)
   (let ((value (plist-get (plist-get elem name) :value)))
