@@ -60,8 +60,18 @@
   :group 'meme
   :type 'string)
 
-(defvar meme-svg)
-(defvar meme-animation)
+(defcustom meme-preview-max-width 800
+  "Maximum width in pixels for preview display.
+The meme is generated at full size but displayed scaled down in the buffer.
+Set to nil to display at full size."
+  :group 'meme
+  :type '(choice (const :tag "Full size" nil)
+          (integer :tag "Max width in pixels")))
+
+(defvar-local meme-svg nil
+  "The SVG object for the current meme.")
+(defvar-local meme-animation nil
+  "Animation data for animated memes.")
 (defvar meme-column)
 (defvar meme--timer nil)
 
@@ -121,9 +131,14 @@
            (height (or meme--image-height 800)))
       ;; Update the SVG with text overlays
       (meme--update-meme meme-svg height top-props bottom-props t)
-      ;; Re-render the SVG in the buffer
+      ;; Re-render the SVG in the buffer with scaling
       (erase-buffer)
-      (svg-insert-image meme-svg)
+      (let ((image (svg-image meme-svg)))
+        (when meme-preview-max-width
+          (setq image (create-image (plist-get (cdr image) :data)
+                                    'svg t
+                                    :max-width meme-preview-max-width)))
+        (insert-image image))
       (insert "\n")
       (goto-char (point-min)))))
 
@@ -224,7 +239,10 @@
   :description "Refresh preview"
   :transient t
   (interactive)
-  (meme--refresh-preview))
+  (let ((meme-buf (get-buffer "*meme*")))
+    (when meme-buf
+      (with-current-buffer meme-buf
+        (meme--refresh-preview)))))
 
 (transient-define-prefix meme-transient ()
   "Configure meme settings."
@@ -531,12 +549,17 @@ Use \\[meme-transient] to open the configuration menu where you can:
     (svg-embed svg file (meme--image-type-for-svg file) nil
 	       :width width
 	       :height (round height))
-    ;; Render the SVG in the buffer
-    (goto-char (point-min))
-    (svg-insert-image svg)
-    (insert "\n")
-    ;; Store the SVG and animation state
+    ;; Store the SVG first so we can reference it
     (setq-local meme-svg svg)
+    ;; Render the SVG in the buffer with scaling
+    (goto-char (point-min))
+    (let ((image (svg-image svg)))
+      (when meme-preview-max-width
+        (setq image (create-image (plist-get (cdr image) :data)
+                                  'svg t
+                                  :max-width meme-preview-max-width)))
+      (insert-image image))
+    (insert "\n")
     (setq-local meme-animation nil)
     (setq buffer-read-only t)
     (goto-char (point-min))))
